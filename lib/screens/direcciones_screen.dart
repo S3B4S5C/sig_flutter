@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
-import 'direcciones/seleccionar_ruta_mapa_screen.dart';
+import 'direcciones/seleccionar_ruta_mapa_screen_v2.dart';
 
 class DireccionesScreen extends StatelessWidget {
   const DireccionesScreen({super.key});
@@ -26,7 +26,7 @@ class DireccionesScreen extends StatelessWidget {
             Text(
               'Busca cómo llegar de un punto a otro usando las líneas disponibles.',
               style: textTheme.bodySmall?.copyWith(
-                color: AppColors.darkGrey.withOpacity(0.7),
+                color: AppColors.darkGrey.withValues(alpha: 0.7),
               ),
             ),
             const SizedBox(height: 24),
@@ -68,7 +68,7 @@ class DireccionesScreen extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: AppColors.slateBlue.withOpacity(0.12),
+                    color: AppColors.slateBlue.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
@@ -85,7 +85,7 @@ class DireccionesScreen extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => const SeleccionarRutaMapaScreen(),
+                      builder: (_) => const SeleccionarRutaMapaScreenV2(),
                     ),
                   );
                 },
@@ -97,7 +97,7 @@ class DireccionesScreen extends StatelessWidget {
             Text(
               'Tip: toca “Marcar en el mapa” para elegir inicio y fin moviendo el mapa.',
               style: textTheme.bodySmall?.copyWith(
-                color: AppColors.darkGrey.withOpacity(0.6),
+                color: AppColors.darkGrey.withValues(alpha: 0.6),
               ),
             ),
             const SizedBox(height: 8),

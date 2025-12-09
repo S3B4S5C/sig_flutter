@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'lineas/lineas_screen.dart';
+import 'lineas/lineas_screen_v2.dart';
 import 'direcciones_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -14,7 +14,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
 
   final _screens = const [
-    LineasScreen(),
+    LineasScreenV2(),
     DireccionesScreen(),
   ];
 

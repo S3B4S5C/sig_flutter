@@ -91,8 +91,8 @@ class _LineaDetailScreenState extends State<LineaDetailScreen> {
                 points: points,
                 strokeWidth: 4,
                 color: isIda
-                    ? AppColors.slateBlue.withOpacity(0.9)
-                    : AppColors.darkGrey.withOpacity(0.8),
+                    ? AppColors.slateBlue.withValues(alpha: 0.9)
+                    : AppColors.darkGrey.withValues(alpha: 0.8),
               ),
             );
 
@@ -216,7 +216,7 @@ class _LineaInfoHeader extends StatelessWidget {
                   style: Theme.of(context)
                       .textTheme
                       .bodySmall
-                      ?.copyWith(color: AppColors.darkGrey.withOpacity(0.7)),
+                      ?.copyWith(color: AppColors.darkGrey.withValues(alpha: 0.7)),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -255,7 +255,7 @@ class _Chip extends StatelessWidget {
       padding:
           const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: color),
       ),
