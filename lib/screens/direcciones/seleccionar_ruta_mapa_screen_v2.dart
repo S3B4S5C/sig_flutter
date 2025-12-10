@@ -26,13 +26,16 @@ class _SeleccionarRutaMapaScreenV2State
   LatLng? _fin;
   bool _selectingInicio = true;
 
-  RutaPlanificada? _ruta;
+  List<RutaPlanificada> _rutasDisponibles = [];
+  int? _rutaSeleccionadaIndex;
   bool _loadingRuta = false;
   String? _error;
 
   Polyline? _dottedLinePolyline;
-  Polyline? _walkFromInicioPolyline;
-  Polyline? _walkToFinPolyline;
+  
+  // Mapa para guardar polylines de caminata por cada ruta
+  Map<int, Polyline> _walkFromInicioPolylines = {};
+  Map<int, Polyline> _walkToFinPolylines = {};
 
   void _onMapTap(TapPosition tapPosition, LatLng latLng) {
     setState(() {
@@ -54,10 +57,11 @@ class _SeleccionarRutaMapaScreenV2State
         }
       }
 
-      // Limpiar ruta anterior
-      _ruta = null;
-      _walkFromInicioPolyline = null;
-      _walkToFinPolyline = null;
+      // Limpiar rutas anteriores
+      _rutasDisponibles = [];
+      _rutaSeleccionadaIndex = null;
+      _walkFromInicioPolylines = {};
+      _walkToFinPolylines = {};
     });
   }
 
@@ -82,27 +86,41 @@ class _SeleccionarRutaMapaScreenV2State
     setState(() {
       _loadingRuta = true;
       _error = null;
-      _ruta = null;
-      _walkFromInicioPolyline = null;
-      _walkToFinPolyline = null;
+      _rutasDisponibles = [];
+      _rutaSeleccionadaIndex = null;
+      _walkFromInicioPolylines = {};
+      _walkToFinPolylines = {};
       _dottedLinePolyline = null; // Ocultar línea punteada
     });
 
     try {
-      final ruta = await _api.planificarRuta(
+      final rutas = await _api.planificarRuta(
         inicioLat: inicio.latitude,
         inicioLon: inicio.longitude,
         finLat: fin.latitude,
         finLon: fin.longitude,
       );
+      
+      if (rutas.isEmpty) {
+        setState(() {
+          _error = 'No se encontraron rutas';
+        });
+        return;
+      }
+
+      // Guardar todas las rutas y construir polylines para cada una
       setState(() {
-        _ruta = ruta;
+        _rutasDisponibles = rutas;
+        _rutaSeleccionadaIndex = 0; // Seleccionar la primera por defecto
       });
 
-      await _buildWalkingPolylines(ruta);
+      // Construir polylines de caminata para todas las rutas
+      for (int i = 0; i < rutas.length; i++) {
+        await _buildWalkingPolylinesForRuta(rutas[i], i);
+      }
 
-      if (ruta.puntos.isNotEmpty) {
-        final first = ruta.puntos.first;
+      if (rutas.first.puntos.isNotEmpty) {
+        final first = rutas.first.puntos.first;
         _mapController.move(
           LatLng(first.latitud, first.longitud),
           14,
@@ -117,6 +135,218 @@ class _SeleccionarRutaMapaScreenV2State
         _loadingRuta = false;
       });
     }
+  }
+
+  Future<RutaPlanificada?> _mostrarOpcionesRutas(
+    BuildContext context,
+    List<RutaPlanificada> rutas,
+  ) async {
+    return showModalBottomSheet<RutaPlanificada>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.6,
+          minChildSize: 0.4,
+          maxChildSize: 0.9,
+          expand: false,
+          builder: (context, scrollController) {
+            return Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(20),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.05),
+                        blurRadius: 4,
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.grey[300],
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        '${rutas.length} ${rutas.length == 1 ? 'ruta disponible' : 'rutas disponibles'}',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Selecciona la ruta que prefieras',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: scrollController,
+                    padding: const EdgeInsets.all(16),
+                    itemCount: rutas.length,
+                    itemBuilder: (context, index) {
+                      final ruta = rutas[index];
+                      final esRapida = index == 0;
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        elevation: 2,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: esRapida
+                              ? BorderSide(
+                                  color: AppColors.slateBlue,
+                                  width: 2,
+                                )
+                              : BorderSide.none,
+                        ),
+                        child: InkWell(
+                          onTap: () => Navigator.pop(context, ruta),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    if (esRapida) ...[
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.slateBlue,
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'MÁS RÁPIDA',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ],
+                                    Expanded(
+                                      child: Text(
+                                        'Opción ${index + 1}',
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.access_time,
+                                      size: 20,
+                                      color: AppColors.slateBlue,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${ruta.tiempoTotal.toStringAsFixed(0)} min',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 20),
+                                    Icon(
+                                      Icons.straighten,
+                                      size: 20,
+                                      color: Colors.green,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${ruta.distanciaTotal.toStringAsFixed(2)} km',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (ruta.lineas.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: ruta.lineas.map((linea) {
+                                      return Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.softYellow,
+                                          borderRadius: BorderRadius.circular(16),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.directions_bus,
+                                              size: 16,
+                                              color: AppColors.darkGrey,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              linea.codigo,
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   Color _colorForLine(
@@ -165,6 +395,10 @@ class _SeleccionarRutaMapaScreenV2State
   }
 
   Future<void> _buildWalkingPolylines(RutaPlanificada ruta) async {
+    // Método legacy, ya no se usa
+  }
+
+  Future<void> _buildWalkingPolylinesForRuta(RutaPlanificada ruta, int rutaIndex) async {
     final inicio = _inicio;
     final fin = _fin;
     if (inicio == null || fin == null) return;
@@ -175,12 +409,11 @@ class _SeleccionarRutaMapaScreenV2State
     if (ruta.lineas.isEmpty) {
       final routePoints = await _fetchWalkingRoute(inicio, fin);
       setState(() {
-        _walkFromInicioPolyline = Polyline(
+        _walkFromInicioPolylines[rutaIndex] = Polyline(
           points: routePoints ?? [inicio, fin],
           strokeWidth: 4,
-          color: Colors.green,
+          color: Colors.green.withOpacity(0.8),
         );
-        _walkToFinPolyline = null;
       });
       return;
     }
@@ -211,21 +444,54 @@ class _SeleccionarRutaMapaScreenV2State
     final endRoute = await _fetchWalkingRoute(lastBusLatLng, fin);
 
     setState(() {
-      _walkFromInicioPolyline = Polyline(
+      _walkFromInicioPolylines[rutaIndex] = Polyline(
         points: startRoute ?? [inicio, firstBusLatLng],
         strokeWidth: 4,
-        color: Colors.red,
+        color: Colors.green.withOpacity(0.8),
       );
 
-      _walkToFinPolyline = Polyline(
+      _walkToFinPolylines[rutaIndex] = Polyline(
         points: endRoute ?? [lastBusLatLng, fin],
         strokeWidth: 4,
-        color: Colors.green,
+        color: Colors.green.withOpacity(0.8),
       );
     });
   }
 
+  Color _getColorForRutaIndex(int index) {
+    final colors = [
+      Colors.blue,
+      Colors.purple,
+      Colors.orange,
+    ];
+    return colors[index % colors.length];
+  }
+
+  Color _getColorForLinea(String codigoLinea) {
+    // Paleta de colores para diferentes líneas de bus
+    final colors = [
+      Colors.blue,
+      Colors.red,
+      Colors.purple,
+      Colors.orange,
+      Colors.teal,
+      Colors.pink,
+      Colors.indigo,
+      Colors.amber,
+      Colors.cyan,
+      Colors.deepOrange,
+    ];
+    // Usar hash del código para asignar color consistente
+    final hash = codigoLinea.hashCode.abs();
+    return colors[hash % colors.length];
+  }
+
   List<Polyline> _buildRoutePolylines(RutaPlanificada ruta) {
+    // Método legacy, ya no se usa
+    return [];
+  }
+
+  List<Polyline> _buildRoutePolylinesForRuta(RutaPlanificada ruta, int rutaIndex, bool esSeleccionada) {
     final puntos = ruta.puntos;
     if (puntos.length < 2) return [];
 
@@ -250,14 +516,8 @@ class _SeleccionarRutaMapaScreenV2State
     final busPoints = puntos.sublist(startIndex, endIndex + 1);
     if (busPoints.length < 2) return [];
 
-    final palette = <Color>[
-      AppColors.slateBlue,
-      Colors.teal,
-      Colors.deepOrange,
-      Colors.purple,
-    ];
-
-    final Map<String, Color> lineColors = {};
+    final opacity = esSeleccionada ? 1.0 : 0.4;
+    final strokeWidth = esSeleccionada ? 6.0 : 4.0;
 
     String currentLineCode =
         ruta.lineas.isNotEmpty ? ruta.lineas.first.codigo : 'RUTA';
@@ -279,16 +539,18 @@ class _SeleccionarRutaMapaScreenV2State
 
       if (hasTransfer) {
         if (currentSegment.length > 1) {
+          // Usar color específico para cada línea
+          final lineColor = _getColorForLinea(currentLineCode);
           polylines.add(
             Polyline(
               points: List.of(currentSegment),
-              strokeWidth: 6,
-              color: _colorForLine(currentLineCode, lineColors, palette),
+              strokeWidth: strokeWidth,
+              color: lineColor.withOpacity(opacity),
             ),
           );
         }
 
-        currentLineCode = transferTo!;
+        currentLineCode = transferTo;
         currentSegment = [
           LatLng(prev.latitud, prev.longitud),
         ];
@@ -298,11 +560,13 @@ class _SeleccionarRutaMapaScreenV2State
     }
 
     if (currentSegment.length > 1) {
+      // Usar color específico para la última línea
+      final lineColor = _getColorForLinea(currentLineCode);
       polylines.add(
         Polyline(
           points: List.of(currentSegment),
-          strokeWidth: 6,
-          color: _colorForLine(currentLineCode, lineColors, palette),
+          strokeWidth: strokeWidth,
+          color: lineColor.withOpacity(opacity),
         ),
       );
     }
@@ -342,11 +606,70 @@ class _SeleccionarRutaMapaScreenV2State
     );
   }
 
+  Marker _buildTransferMarker(LatLng point, String lineCode) {
+    return Marker(
+      point: point,
+      width: 40,
+      height: 40,
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.orange,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 2),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black26,
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            )
+          ],
+        ),
+        child: const Center(
+          child: Icon(
+            Icons.swap_horiz,
+            color: Colors.white,
+            size: 20,
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Marker> _buildTransferMarkersForRuta(RutaPlanificada ruta) {
+    final markers = <Marker>[];
+    final puntos = ruta.puntos;
+
+    int startIndex = 0;
+    int endIndex = puntos.length - 1;
+
+    if (puntos.first.descripcion == 'Origen') {
+      startIndex = 1;
+    }
+    if (puntos.last.descripcion == 'Destino') {
+      endIndex = puntos.length - 2;
+    }
+
+    if (endIndex - startIndex < 1) return markers;
+
+    final busPoints = puntos.sublist(startIndex, endIndex + 1);
+
+    for (var i = 0; i < busPoints.length; i++) {
+      final punto = busPoints[i];
+      if (punto.lineaTrasbordo != null && punto.lineaTrasbordo!.isNotEmpty) {
+        markers.add(_buildTransferMarker(
+          LatLng(punto.latitud, punto.longitud),
+          punto.lineaTrasbordo!,
+        ));
+      }
+    }
+
+    return markers;
+  }
+
   @override
   Widget build(BuildContext context) {
     final inicio = _inicio;
     final fin = _fin;
-    final ruta = _ruta;
 
     final markers = <Marker>[];
 
@@ -363,19 +686,28 @@ class _SeleccionarRutaMapaScreenV2State
 
     final polylines = <Polyline>[];
 
-    // Línea punteada solo si no hay ruta calculada
-    if (_dottedLinePolyline != null && ruta == null) {
+    // Línea punteada solo si no hay rutas calculadas
+    if (_dottedLinePolyline != null && _rutasDisponibles.isEmpty) {
       polylines.add(_dottedLinePolyline!);
     }
 
-    if (ruta != null) {
-      polylines.addAll(_buildRoutePolylines(ruta));
+    // Dibujar solo la ruta seleccionada
+    if (_rutaSeleccionadaIndex != null && _rutasDisponibles.isNotEmpty) {
+      final i = _rutaSeleccionadaIndex!;
+      final ruta = _rutasDisponibles[i];
+      
+      // Polylines de la ruta seleccionada (siempre con opacidad completa)
+      polylines.addAll(_buildRoutePolylinesForRuta(ruta, i, true));
 
-      if (_walkFromInicioPolyline != null) {
-        polylines.add(_walkFromInicioPolyline!);
+      // Marcadores de transbordo
+      markers.addAll(_buildTransferMarkersForRuta(ruta));
+
+      // Polylines de caminata
+      if (_walkFromInicioPolylines[i] != null) {
+        polylines.add(_walkFromInicioPolylines[i]!);
       }
-      if (_walkToFinPolyline != null) {
-        polylines.add(_walkToFinPolyline!);
+      if (_walkToFinPolylines[i] != null) {
+        polylines.add(_walkToFinPolylines[i]!);
       }
     }
 
@@ -453,7 +785,7 @@ class _SeleccionarRutaMapaScreenV2State
             ),
 
           // Botón de calcular ruta (estilo WhatsApp)
-          if (inicio != null && fin != null && ruta == null && !_loadingRuta)
+          if (inicio != null && fin != null && _rutasDisponibles.isEmpty && !_loadingRuta)
             Positioned(
               bottom: 24,
               left: 16,
@@ -503,13 +835,13 @@ class _SeleccionarRutaMapaScreenV2State
               ),
             ),
 
-          // Card de información de ruta
-          if (ruta != null)
+          // Selector de rutas disponibles
+          if (_rutasDisponibles.isNotEmpty)
             Positioned(
               bottom: 0,
               left: 0,
               right: 0,
-              child: _buildRutaCard(context, ruta),
+              child: _buildRutasSelectorCard(context),
             ),
 
           // Error message
@@ -536,16 +868,17 @@ class _SeleccionarRutaMapaScreenV2State
     );
   }
 
-  Widget _buildRutaCard(BuildContext context, RutaPlanificada ruta) {
-    final textTheme = Theme.of(context).textTheme;
-
+  Widget _buildRutasSelectorCard(BuildContext context) {
     return Container(
+      constraints: const BoxConstraints(
+        maxHeight: 350, // Altura máxima para que el botón sea visible
+      ),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
+            color: Colors.black.withOpacity(0.2),
             blurRadius: 16,
             offset: const Offset(0, -4),
           ),
@@ -554,7 +887,6 @@ class _SeleccionarRutaMapaScreenV2State
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Handle bar
           Container(
             margin: const EdgeInsets.only(top: 12, bottom: 8),
             width: 40,
@@ -564,116 +896,159 @@ class _SeleccionarRutaMapaScreenV2State
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.slateBlue.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Image.asset(
-                        'assets/images/bus.png',
-                        width: 32,
-                        height: 32,
-                        fit: BoxFit.contain,
-                        color: AppColors.slateBlue,
-                        colorBlendMode: BlendMode.srcIn,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Ruta 1',
-                            style: textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
+                Text(
+                  '${_rutasDisponibles.length} ${_rutasDisponibles.length == 1 ? 'ruta disponible' : 'rutas disponibles'}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 140,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _rutasDisponibles.length,
+                    itemBuilder: (context, index) {
+                      final ruta = _rutasDisponibles[index];
+                      final esSeleccionada = _rutaSeleccionadaIndex == index;
+                      final esRapida = index == 0;
+                      final colorRuta = _getColorForRutaIndex(index);
+                      
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _rutaSeleccionadaIndex = index;
+                          });
+                        },
+                        child: Container(
+                          width: 160,
+                          margin: const EdgeInsets.only(right: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: esSeleccionada 
+                                ? colorRuta.withOpacity(0.1)
+                                : Colors.grey[100],
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: esSeleccionada 
+                                  ? colorRuta
+                                  : Colors.grey[300]!,
+                              width: esSeleccionada ? 2 : 1,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.access_time,
-                                size: 16,
-                                color: AppColors.darkGrey,
+                              Row(
+                                children: [
+                                  if (esRapida)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.green,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Text(
+                                        'RÁPIDA',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  const Spacer(),
+                                  Container(
+                                    width: 20,
+                                    height: 20,
+                                    decoration: BoxDecoration(
+                                      color: colorRuta,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(height: 8),
                               Text(
-                                '${ruta.tiempoTotal.toStringAsFixed(0)} min',
-                                style: textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                'Ruta ${index + 1}',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              const SizedBox(width: 16),
-                              const Icon(
-                                Icons.straighten,
-                                size: 16,
-                                color: AppColors.darkGrey,
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Icon(Icons.access_time, size: 14, color: Colors.grey[600]),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${ruta.tiempoTotal.toStringAsFixed(0)} min',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey[700],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${ruta.distanciaTotal.toStringAsFixed(2)} km',
-                                style: textTheme.bodyMedium,
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Icon(Icons.directions_bus, size: 14, color: Colors.grey[600]),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${ruta.lineas.length} ${ruta.lineas.length == 1 ? 'línea' : 'líneas'}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey[700],
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 16),
-
-                // Líneas involucradas
-                if (ruta.lineas.isNotEmpty) ...[
-                  Text(
-                    'Líneas: ${ruta.lineas.map((l) => l.codigo).join(' → ')}',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.darkGrey.withValues(alpha: 0.8),
-                    ),
+                        ),
+                      );
+                    },
                   ),
-                  const SizedBox(height: 16),
-                ],
-
-                // Botón para ver detalle
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
+                ),
+                const SizedBox(height: 12),
+                if (_rutaSeleccionadaIndex != null)
+                  ElevatedButton(
                     onPressed: () {
+                      final ruta = _rutasDisponibles[_rutaSeleccionadaIndex!];
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => DetalleRutaScreen(ruta: ruta),
+                          builder: (_) => DetalleRutaScreen(ruta: ruta),
                         ),
                       );
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.slateBlue,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      minimumSize: const Size(double.infinity, 48),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     child: const Text(
-                      'Ver detalles de la ruta',
+                      'VER DETALLES',
                       style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -681,4 +1056,5 @@ class _SeleccionarRutaMapaScreenV2State
       ),
     );
   }
+
 }

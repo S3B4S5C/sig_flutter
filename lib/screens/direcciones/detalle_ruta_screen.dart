@@ -10,16 +10,11 @@ class DetalleRutaScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detalle de Ruta'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Detalle de Ruta'), centerTitle: true),
       body: Column(
         children: [
           _buildHeader(context),
-          Expanded(
-            child: _buildStepsList(context),
-          ),
+          Expanded(child: _buildStepsList(context)),
         ],
       ),
     );
@@ -66,7 +61,7 @@ class DetalleRutaScreen extends StatelessWidget {
                 child: _buildInfoCard(
                   icon: Icons.straighten,
                   label: 'Distancia',
-                  value: '${ruta.distanciaTotal.toStringAsFixed(2)} km',
+                  value: '${ruta.distanciaTotal.toStringAsFixed(2)} m',
                   color: Colors.green,
                 ),
               ),
@@ -116,10 +111,7 @@ class DetalleRutaScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: color.withValues(alpha: 0.3),
-          width: 1,
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,9 +144,7 @@ class DetalleRutaScreen extends StatelessWidget {
     final steps = _generateSteps();
 
     if (steps.isEmpty) {
-      return const Center(
-        child: Text('No hay pasos para mostrar'),
-      );
+      return const Center(child: Text('No hay pasos para mostrar'));
     }
 
     return ListView.builder(
@@ -212,7 +202,9 @@ class DetalleRutaScreen extends StatelessWidget {
                             child: Text(
                               step.subtitle!,
                               style: textTheme.bodyMedium?.copyWith(
-                                color: AppColors.darkGrey.withValues(alpha: 0.8),
+                                color: AppColors.darkGrey.withValues(
+                                  alpha: 0.8,
+                                ),
                               ),
                             ),
                           ),
@@ -292,11 +284,7 @@ class DetalleRutaScreen extends StatelessWidget {
         break;
       case StepType.destination:
         bgColor = Colors.green;
-        iconWidget = const Icon(
-          Icons.place,
-          color: Colors.white,
-          size: 28,
-        );
+        iconWidget = const Icon(Icons.place, color: Colors.white, size: 28);
         break;
     }
 
@@ -323,17 +311,11 @@ class DetalleRutaScreen extends StatelessWidget {
               bottom: 0,
               right: 0,
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: bgColor,
-                    width: 1.5,
-                  ),
+                  border: Border.all(color: bgColor, width: 1.5),
                 ),
                 child: Text(
                   lineCode,
@@ -358,16 +340,21 @@ class DetalleRutaScreen extends StatelessWidget {
 
     // Si no hay líneas de bus, es solo caminata
     if (ruta.lineas.isEmpty) {
-      steps.add(RouteStep(
-        type: StepType.walk,
-        title: 'Caminar hasta el destino',
-        subtitle: '${ruta.tiempoTotal.toStringAsFixed(0)} min (${ruta.distanciaTotal.toStringAsFixed(2)} km)',
-        detail: 'Ruta caminando',
-      ));
-      steps.add(RouteStep(
-        type: StepType.destination,
-        title: 'Has llegado a tu destino',
-      ));
+      steps.add(
+        RouteStep(
+          type: StepType.walk,
+          title: 'Caminar hasta el destino',
+          subtitle:
+              '${ruta.tiempoTotal.toStringAsFixed(0)} min (${ruta.distanciaTotal.toStringAsFixed(2)} km)',
+          detail: 'Ruta caminando',
+        ),
+      );
+      steps.add(
+        RouteStep(
+          type: StepType.destination,
+          title: 'Has llegado a tu destino',
+        ),
+      );
       return steps;
     }
 
@@ -387,38 +374,49 @@ class DetalleRutaScreen extends StatelessWidget {
     if (firstBusIndex > 0) {
       final walkTime = puntos[firstBusIndex].tiempoAcumulado;
       final walkDist = puntos[firstBusIndex].distanciaAcumulada;
-      steps.add(RouteStep(
-        type: StepType.walk,
-        title: 'Caminar hasta la primera parada',
-        subtitle: '${walkTime.toStringAsFixed(0)} min (${walkDist.toStringAsFixed(2)} km)',
-        detail: 'Desde: ${puntos[0].descripcion}',
-      ));
+      steps.add(
+        RouteStep(
+          type: StepType.walk,
+          title: 'Caminar hasta la primera parada',
+          subtitle:
+              '${walkTime.toStringAsFixed(0)} min (${walkDist.toStringAsFixed(2)} km)',
+          detail: 'Desde: ${puntos[0].descripcion}',
+        ),
+      );
     }
 
     // Paso 2: Agregar líneas de bus
     for (var i = 0; i < ruta.lineas.length; i++) {
       final linea = ruta.lineas[i];
 
-      // Si hay más de una línea y no es la primera, es un trasbordo
+      // Si hay más de una línea y el código es diferente al anterior, es un trasbordo real
       if (i > 0) {
-        steps.add(RouteStep(
-          type: StepType.transfer,
-          title: 'Trasbordo',
-          subtitle: 'Cambiar a Micro Línea ${linea.codigo}',
-          detail: 'Sentido: ${linea.sentido == 1 ? 'Ida' : 'Vuelta'}',
-        ));
+        final lineaAnterior = ruta.lineas[i - 1];
+        // Solo es transbordo si cambia el código de línea (no solo el sentido)
+        if (lineaAnterior.codigo != linea.codigo) {
+          steps.add(
+            RouteStep(
+              type: StepType.transfer,
+              title: 'Trasbordo',
+              subtitle: 'Cambiar a Micro Línea ${linea.codigo}',
+              detail: 'Sentido: ${linea.sentido == 1 ? 'Ida' : 'Vuelta'}',
+            ),
+          );
+        }
       }
 
       // Calcular tiempo de la línea (simplificado)
       final busTime = ruta.tiempoTotal / ruta.lineas.length;
 
-      steps.add(RouteStep(
-        type: StepType.bus,
-        title: 'Tomar Micro Línea ${linea.codigo}',
-        subtitle: '${busTime.toStringAsFixed(0)} min de viaje',
-        detail: 'Sentido: ${linea.sentido == 1 ? 'Ida' : 'Vuelta'}',
-        lineCode: linea.codigo,
-      ));
+      steps.add(
+        RouteStep(
+          type: StepType.bus,
+          title: 'Tomar Micro Línea ${linea.codigo}',
+          subtitle: '${busTime.toStringAsFixed(0)} min de viaje',
+          detail: 'Sentido: ${linea.sentido == 1 ? 'Ida' : 'Vuelta'}',
+          lineCode: linea.codigo,
+        ),
+      );
     }
 
     // Paso 3: Caminata final (si existe)
@@ -427,35 +425,36 @@ class DetalleRutaScreen extends StatelessWidget {
       final destPoint = puntos[puntos.length - 1];
 
       final walkTime = destPoint.tiempoAcumulado - lastPoint.tiempoAcumulado;
-      final walkDist = destPoint.distanciaAcumulada - lastPoint.distanciaAcumulada;
+      final walkDist =
+          destPoint.distanciaAcumulada - lastPoint.distanciaAcumulada;
 
       if (walkTime > 0) {
-        steps.add(RouteStep(
-          type: StepType.walk,
-          title: 'Caminar hasta el destino',
-          subtitle: '${walkTime.toStringAsFixed(0)} min (${walkDist.toStringAsFixed(2)} km)',
-          detail: 'Hasta: ${destPoint.descripcion}',
-        ));
+        steps.add(
+          RouteStep(
+            type: StepType.walk,
+            title: 'Caminar hasta el destino',
+            subtitle:
+                '${walkTime.toStringAsFixed(0)} min (${walkDist.toStringAsFixed(2)} km)',
+            detail: 'Hasta: ${destPoint.descripcion}',
+          ),
+        );
       }
     }
 
     // Paso 4: Destino
-    steps.add(RouteStep(
-      type: StepType.destination,
-      title: 'Has llegado a tu destino',
-      subtitle: puntos.last.descripcion,
-    ));
+    steps.add(
+      RouteStep(
+        type: StepType.destination,
+        title: 'Has llegado a tu destino',
+        subtitle: puntos.last.descripcion,
+      ),
+    );
 
     return steps;
   }
 }
 
-enum StepType {
-  walk,
-  bus,
-  transfer,
-  destination,
-}
+enum StepType { walk, bus, transfer, destination }
 
 class RouteStep {
   final StepType type;

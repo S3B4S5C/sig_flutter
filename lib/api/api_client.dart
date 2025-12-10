@@ -11,8 +11,9 @@ class ApiClient {
 
   final http.Client _client;
 
-  static const String baseUrl = 'http://localhost:8000/api'; // para web/PC
-  // static const String baseUrl = 'http://192.168.1.9:8000/api'; // para emulador Android
+  // static const String baseUrl = 'http://localhost:8000/api'; // para web/PC
+  static const String baseUrl =
+      'http://192.168.100.11:8000/api'; // para celular físico
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
@@ -42,7 +43,7 @@ class ApiClient {
     return RutaConPuntos.fromJson(data);
   }
 
-  Future<RutaPlanificada> planificarRuta({
+  Future<List<RutaPlanificada>> planificarRuta({
     required double inicioLat,
     required double inicioLon,
     required double finLat,
@@ -60,6 +61,9 @@ class ApiClient {
       throw Exception('Error al planificar ruta: ${res.statusCode}');
     }
     final data = jsonDecode(res.body) as Map<String, dynamic>;
-    return RutaPlanificada.fromJson(data);
+    final rutasJson = data['rutas'] as List<dynamic>;
+    return rutasJson
+        .map((e) => RutaPlanificada.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 }
